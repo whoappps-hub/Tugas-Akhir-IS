@@ -1,2 +1,6 @@
-fastapi-mqtt==0.4.0
-uvicorn==0.15.0
+fastapi
+uvicorn[standard]
+sqlalchemy
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt
