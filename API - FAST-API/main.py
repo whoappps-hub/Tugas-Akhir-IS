@@ -81,14 +81,13 @@ print(
     "Verifikasi :",
     pwd_context.verify(password, hashed)
 )
-# SIMULASI DATABASE USER
 users_db = {
-    "admin": {
+    "kelompok2": {
         "username": "kelompok2",
-        # Password: agung123
-        #hashed password dihasilkan dari bcrypt hash
-        "hashed_password": 
-            "$2b$12$CIbJ.ODZfx3Q/iimd6jhaOZWTrlcRjfR2ZHGe2GaW1Jkksl2BhOXq",
+        # Password: uas.is
+        # hashed password dihasilkan dari bcrypt hash
+        "hashed_password":
+            "$2b$12$vWAgH3MGlpWKTOJI9vMeUONyFtEPDNNjwOVdmAnA2kZrnZL.DTeBW",
         "role": "admin",
     }
 }
