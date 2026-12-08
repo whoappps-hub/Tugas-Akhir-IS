@@ -1,17 +1,24 @@
-
 from fastapi import FastAPI, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timedelta, timezone
-from jose import JWTError, jwt
+from jose import JWTError, jwt          
 from passlib.context import CryptContext
 
+# Import database dan model
+from sqlalchemy.orm import Session
+from database import engine, Base, get_db
+import models
+
+# Membuat tabel database secara otomatis
+Base.metadata.create_all(bind=engine)
 
 
 # SILAHKAN DI CLONE DAN DI RUN UNTUK MENCOBA API INI. JANGAN LUPA UNTUK MENGGANTI SECRET_KEY DENGAN KEY YANG LEBIH AMAN.
-#SAYA AKAN CEK DIPERTEMUAN SELANJUTNYA DAN SAYA BERHARAP SEMUA SUDAH BISA MENGGUNAKAN FASTAPI DAN JWT UNTUK AUTENTIKASI DAN CRUD.
+#SAYA AKAN CEK D
+#IPERTEMUAN SELANJUTNYA DAN SAYA BERHARAP SEMUA SUDAH BISA MENGGUNAKAN FASTAPI DAN JWT UNTUK AUTENTIKASI DAN CRUD.
 # FASTAPI
 app = FastAPI(
     title="FastAPI CRUD + JWT",
@@ -23,6 +30,7 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "http://192.168.0.118:3000",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -41,10 +49,16 @@ pwd_context = CryptContext(
 security = HTTPBearer()
 # MODEL DATA
 class Item(BaseModel):
-    name: Optional[str] = None
-    Umur: Optional[int] = None
+    name: str
+    category: str
+    stock: int
+    price: float
     description: Optional[str] = None
-    price: Optional[float] = None
+# MODEL PERMINTAAN STOK
+class StockRequest(BaseModel):
+    sparepart_id: int
+    quantity: int
+    note: str = ""
 # MODEL LOGIN
 class LoginRequest(BaseModel):
     username: str
@@ -215,6 +229,7 @@ async def get_me(
     }
 # CREATE - POST
 # WAJIB JWT SUDAH LOGIN
+
 @app.post("/items/{item_id}")
 async def create_item(
     item_id: int,
@@ -238,66 +253,282 @@ async def create_item(
     }
 # READ - GET
 # TIDAK WAJIB JWT
-@app.get("/items/{item_id}")
-async def read_item(
-    item_id: int
+# READ ALL ITEMS - GET
+# CREATE ITEM - POST
+# CREATE - POST
+# Menyimpan sparepart ke SQLite
+@app.post("/items")
+def create_item(
+    item: Item,
+    db: Session = Depends(get_db)
 ):
-    if item_id not in items_db:
+    new_item = models.Sparepart(
+        name=item.name,
+        category=item.category,
+        stock=item.stock,
+        price=item.price,
+        description=item.description
+    )
+
+    db.add(new_item)
+    db.commit()
+    db.refresh(new_item)
+
+    return {
+        "message": "Sparepart berhasil ditambahkan",
+        "item_id": str(new_item.id),
+        "item": {
+            "name": new_item.name,
+            "category": new_item.category,
+            "stock": new_item.stock,
+            "price": new_item.price,
+            "description": new_item.description
+        }
+    }
+# READ ALL ITEMS - GET
+@app.get("/items")
+def read_all_items(db: Session = Depends(get_db)):
+    items = db.query(models.Sparepart).all()
+
+    return {
+        "items": [
+            {
+                "item_id": str(item.id),
+                "name": item.name,
+                "category": item.category,
+                "stock": item.stock,
+                "price": item.price,
+                "description": item.description
+            }
+            for item in items
+        ]
+    }
+# READ SINGLE ITEM - GET
+@app.get("/items/{item_id}")
+def read_item(
+    item_id: int,
+    db: Session = Depends(get_db)
+):
+    item = db.query(models.Sparepart).filter(
+        models.Sparepart.id == item_id
+    ).first()
+
+    if item is None:
         raise HTTPException(
             status_code=404,
-            detail="Item nggak Ada"
+            detail="Sparepart tidak ditemukan"
         )
+
     return {
-        "item_id":
-            item_id,
-        "item":
-            items_db[item_id],
+        "item_id": str(item.id),
+        "item": {
+            "name": item.name,
+            "category": item.category,
+            "stock": item.stock,
+            "price": item.price,
+            "description": item.description
+        }
     }
 # UPDATE - PUT
 # WAJIB JWT
 @app.put("/items/{item_id}")
-async def update_item(
+def update_item(
     item_id: int,
     item: Item,
-    current_user: dict =
-        Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
-    if item_id not in items_db:
+    sparepart = db.query(models.Sparepart).filter(
+        models.Sparepart.id == item_id
+    ).first()
+
+    if sparepart is None:
         raise HTTPException(
             status_code=404,
-            detail="Item not found"
+            detail="Sparepart tidak ditemukan"
         )
-    items_db[item_id] = item.model_dump()
+
+    sparepart.name = item.name
+    sparepart.category = item.category
+    sparepart.stock = item.stock
+    sparepart.price = item.price
+    sparepart.description = item.description
+
+    db.commit()
+    db.refresh(sparepart)
+
     return {
-        "message":
-            f"Item updated successfully by "
-            f"{current_user['username']}",
-        "item":
-            items_db[item_id],
+        "message": f"Sparepart berhasil diperbarui oleh {current_user['username']}",
+        "item_id": str(sparepart.id),
+        "item": {
+            "name": sparepart.name,
+            "category": sparepart.category,
+            "stock": sparepart.stock,
+            "price": sparepart.price,
+            "description": sparepart.description
+        }
     }
 # DELETE
 # WAJIB JWT
 @app.delete("/items/{item_id}")
-async def delete_item(
+def delete_item(
     item_id: int,
-    current_user: dict =
-        Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
-    if item_id not in items_db:
+    sparepart = db.query(models.Sparepart).filter(
+        models.Sparepart.id == item_id
+    ).first()
+
+    if sparepart is None:
         raise HTTPException(
             status_code=404,
-            detail="Item not found"
+            detail="Sparepart tidak ditemukan"
         )
-    deleted_item = items_db.pop(
-        item_id
-    )
-    return {
-        "message":
-            f"Item deleted successfully by "
-            f"{current_user['username']}",
 
-        "deleted_item":
-            deleted_item,
+    deleted_item = {
+        "name": sparepart.name,
+        "category": sparepart.category,
+        "stock": sparepart.stock,
+        "price": sparepart.price,
+        "description": sparepart.description
     }
 
+    db.delete(sparepart)
+    db.commit()
+
+    return {
+        "message": f"Sparepart berhasil dihapus oleh {current_user['username']}",
+        "deleted_item": deleted_item
+    }
+# =========================
+# STOCK IN
+# =========================
+
+@app.post("/stock/in")
+def stock_in(
+    data: StockRequest,
+    db: Session = Depends(get_db)
+):
+    if data.quantity <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Jumlah stok harus lebih dari 0"
+        )
+
+    sparepart = db.query(models.Sparepart).filter(
+        models.Sparepart.id == data.sparepart_id
+    ).first()
+
+    if not sparepart:
+        raise HTTPException(
+            status_code=404,
+            detail="Sparepart tidak ditemukan"
+        )
+
+    sparepart.stock += data.quantity
+
+    transaction = models.StockTransaction(
+        sparepart_id=sparepart.id,
+        transaction_type="masuk",
+        quantity=data.quantity,
+        note=data.note
+    )
+
+    db.add(transaction)
+    db.commit()
+    db.refresh(sparepart)
+    db.refresh(transaction)
+
+    return {
+        "message": "Stok berhasil ditambahkan",
+        "sparepart": sparepart.name,
+        "stock_sekarang": sparepart.stock,
+        "transaction_id": transaction.id
+    }
+
+
+# =========================
+# STOCK OUT
+# =========================
+
+@app.post("/stock/out")
+def stock_out(
+    data: StockRequest,
+    db: Session = Depends(get_db)
+):
+    if data.quantity <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Jumlah stok harus lebih dari 0"
+        )
+
+    sparepart = db.query(models.Sparepart).filter(
+        models.Sparepart.id == data.sparepart_id
+    ).first()
+
+    if not sparepart:
+        raise HTTPException(
+            status_code=404,
+            detail="Sparepart tidak ditemukan"
+        )
+
+    if sparepart.stock < data.quantity:
+        raise HTTPException(
+            status_code=400,
+            detail="Stok tidak mencukupi"
+        )
+
+    sparepart.stock -= data.quantity
+
+    transaction = models.StockTransaction(
+        sparepart_id=sparepart.id,
+        transaction_type="keluar",
+        quantity=data.quantity,
+        note=data.note
+    )
+
+    db.add(transaction)
+    db.commit()
+    db.refresh(sparepart)
+    db.refresh(transaction)
+
+    return {
+        "message": "Stok berhasil dikurangi",
+        "sparepart": sparepart.name,
+        "stock_sekarang": sparepart.stock,
+        "transaction_id": transaction.id
+    }
+# =========================
+# STOCK HISTORY
+# =========================
+
+@app.get("/stock/history")
+def stock_history(db: Session = Depends(get_db)):
+
+    transactions = db.query(models.StockTransaction).order_by(
+        models.StockTransaction.id.desc()
+    ).all()
+
+    history = []
+
+    for transaction in transactions:
+        sparepart = db.query(models.Sparepart).filter(
+            models.Sparepart.id == transaction.sparepart_id
+        ).first()
+
+        history.append({
+            "transaction_id": transaction.id,
+            "sparepart_id": transaction.sparepart_id,
+            "sparepart_name": sparepart.name if sparepart else "Sparepart telah dihapus",
+            "transaction_type": transaction.transaction_type,
+            "quantity": transaction.quantity,
+            "note": transaction.note,
+            "created_at": transaction.created_at
+        })
+
+    return {
+        "total_transactions": len(history),
+        "history": history
+    }
 #pip install fastapi uvicorn python-jose[cryptography] passlib[bcrypt]
