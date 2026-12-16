@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import { useEffect, useState } from "react";
@@ -72,6 +73,11 @@ const [itemsPerPage] = useState(10);
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [registerName, setRegisterName] = useState("");
+  const [registerUsername, setRegisterUsername] = useState("");
+  const [registerPassword, setRegisterPassword] = useState("");
+  const [registerInfo, setRegisterInfo] = useState("");
 
   const API_URL =
     process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
@@ -79,8 +85,8 @@ const [itemsPerPage] = useState(10);
   // Memeriksa token ketika halaman dibuka
   useEffect(() => {
     const savedToken = sessionStorage.getItem("token");
-
     if (savedToken) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from sessionStorage after mount
       setTosken(savedToken);
     }
   }, []);
@@ -97,7 +103,7 @@ const [itemsPerPage] = useState(10);
 
         const data = await response.json();
         setSpareparts(data.items);
-      } catch (err) {
+      } catch {
         setError("Tidak dapat terhubung ke API FastAPI.");
       } finally {
         setLoading(false);
@@ -372,25 +378,19 @@ async function handleDeleteSparepart(item_id: string) {
     }
   }
 
-    // MENGAMBIL RIWAYAT TRANSAKSI STOK
-  async function fetchStockHistory() {
-    setLoadingHistory(true);
-
-    try {
-      const response = await fetch(`${API_URL}/stock/history`);
-
-      if (!response.ok) {
-        throw new Error("Gagal mengambil riwayat transaksi");
+  // Tutup modal dengan Escape
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setShowForm(false);
+        setEditPart(null);
+        setShowStockForm(false);
       }
-
-      const data = await response.json();
-      setStockHistory(data.history);
-    } catch (err) {
-      console.error("Error Riwayat Stok:", err);
-    } finally {
-      setLoadingHistory(false);
     }
-  }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   // PENCARIAN
   const filteredParts = spareparts.filter(
     (part) =>
@@ -462,56 +462,98 @@ const paginatedHistory = filteredHistory.slice(
       maximumFractionDigits: 0,
     }).format(price);
 
-  // TAMPILAN LOGIN
+  const slugify = (s: string) =>
+    s.toLowerCase().trim()
+      .replace(/[^a-z0-9\s-]/g, "")
+      .replace(/\s+/g, "-")
+      .replace(/-+/g, "-");
+
+  // Nama file foto: /images/products/<slug>.(jpg|png|webp)
+  // Contoh: "Oli Mesin MPX 1 1L" -> oli-mesin-mpx-1-1l.jpg
+  const productImage = (name: string) => `/images/products/${slugify(name)}.jpg`;
+
+  const handleImgError = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget;
+    const src = img.getAttribute("src") || "";
+    // coba ekstensi lain sebelum fallback
+    if (src.endsWith(".jpg")) { img.src = src.replace(/\.jpg$/, ".png"); return; }
+    if (src.endsWith(".png")) { img.src = src.replace(/\.png$/, ".webp"); return; }
+    img.style.display = "none";
+    (img.nextElementSibling as HTMLElement | null)?.classList.remove("hidden");
+  };
+
+  // TAMPILAN LOGIN / DAFTAR
   if (!token) {
     return (
-      <div className="min-h-screen bg-[#f5f5f5] flex items-center justify-center p-6">
-        <div className="w-full max-w-md">
-          <div className="bg-white border border-gray-200 rounded-2xl p-8">
-            <div className="mb-8">
-              <p className="text-xs font-semibold tracking-[0.2em] text-red-600 uppercase mb-2">SparepartKu</p>
-              <h1 className="text-3xl font-bold text-gray-900">Masuk ke akun</h1>
-              <p className="text-gray-500 mt-2 text-sm">Kelola inventaris sparepart dari satu tempat.</p>
+      <div className="h-screen bg-neutral-100 flex items-center justify-center p-4 overflow-hidden">
+        <div className="w-full max-w-5xl h-full max-h-[720px] bg-white rounded-2xl border border-neutral-200 shadow-lg overflow-hidden grid grid-cols-1 lg:grid-cols-2">
+          <div className="relative hidden lg:block bg-neutral-900">
+            <img src="/images/login-motor.jpg" alt="Sparepart motor" className="absolute inset-0 w-full h-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/90 via-neutral-900/50 to-neutral-900/20" />
+            <div className="relative h-full flex flex-col justify-between p-8 text-white">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-primary-600 rounded-lg flex items-center justify-center text-white font-bold text-sm">SK</div>
+                <span className="text-lg font-semibold tracking-tight">SparepartKu</span>
+              </div>
+              <div className="max-w-md">
+                <p className="text-primary-400 text-xs font-semibold tracking-wider uppercase mb-2">Sistem Inventaris</p>
+                <h2 className="text-3xl font-bold leading-tight mb-3 text-balance">Kelola sparepart motor dengan lebih rapi.</h2>
+                <p className="text-neutral-200 text-sm leading-relaxed">Pantau stok, harga, dan transaksi suku cadang dalam satu dashboard.</p>
+              </div>
+              <p className="text-xs text-neutral-300">? 2026 SparepartKu</p>
             </div>
+          </div>
 
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-4 py-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
-                  placeholder="Username"
-                />
+          <div className="flex items-center justify-center p-6 sm:p-8 overflow-y-auto">
+            <div className="w-full max-w-sm">
+              <div className="flex items-center gap-3 mb-6 lg:hidden">
+                <div className="w-9 h-9 bg-primary-600 rounded-lg flex items-center justify-center text-white font-bold text-sm">SK</div>
+                <span className="text-base font-semibold text-neutral-900">SparepartKu</span>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-4 py-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
-                  placeholder="Password"
-                />
+              <div className="mb-6">
+                <p className="text-xs font-semibold tracking-[0.2em] text-primary-600 uppercase mb-2">Selamat datang</p>
+                <h1 className="text-2xl font-bold text-neutral-900">{authMode === "login" ? "Masuk ke akun" : "Buat akun baru"}</h1>
+                <p className="text-neutral-500 mt-1.5 text-sm">{authMode === "login" ? "Masuk untuk mengelola inventaris sparepart motor." : "Daftarkan akun untuk akses sistem inventaris."}</p>
               </div>
 
-              {loginError && (
-                <div className="bg-red-50 text-red-700 border border-red-200 p-3 rounded-lg text-sm">
-                  {loginError}
+              {authMode === "login" ? (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 mb-1.5" htmlFor="login-username">Username</label>
+                    <input id="login-username" type="text" value={username} onChange={(e) => setUsername(e.target.value)} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] text-neutral-800 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:border-primary-500" placeholder="Masukkan username" autoComplete="username" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 mb-1.5" htmlFor="login-password">Password</label>
+                    <input id="login-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] text-neutral-800 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:border-primary-500" placeholder="Masukkan password" autoComplete="current-password" />
+                  </div>
+                  {loginError && (<div className="bg-primary-50 text-primary-700 border border-primary-200 p-3 rounded-lg text-sm" role="alert">{loginError}</div>)}
+                  <button onClick={handleLogin} className="w-full bg-primary-600 hover:bg-primary-700 text-white py-3 min-h-[44px] rounded-lg font-semibold transition-colors">Masuk</button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 mb-1.5" htmlFor="reg-name">Nama lengkap</label>
+                    <input id="reg-name" type="text" value={registerName} onChange={(e) => setRegisterName(e.target.value)} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] text-neutral-800 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:border-primary-500" placeholder="Nama lengkap" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 mb-1.5" htmlFor="reg-username">Username</label>
+                    <input id="reg-username" type="text" value={registerUsername} onChange={(e) => setRegisterUsername(e.target.value)} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] text-neutral-800 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:border-primary-500" placeholder="Buat username" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 mb-1.5" htmlFor="reg-password">Password</label>
+                    <input id="reg-password" type="password" value={registerPassword} onChange={(e) => setRegisterPassword(e.target.value)} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] text-neutral-800 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:border-primary-500" placeholder="Buat password" />
+                  </div>
+                  {registerInfo && (<div className="bg-neutral-50 text-neutral-700 border border-neutral-200 p-3 rounded-lg text-sm" role="status">{registerInfo}</div>)}
+                  <button onClick={() => setRegisterInfo("Pendaftaran akun baru dikelola oleh administrator. Silakan hubungi admin untuk membuat akun.")} className="w-full bg-primary-600 hover:bg-primary-700 text-white py-3 min-h-[44px] rounded-lg font-semibold transition-colors">Daftar</button>
                 </div>
               )}
 
-              <button
-                onClick={handleLogin}
-                className="w-full bg-red-600 hover:bg-red-700 text-white py-3 rounded-lg font-semibold"
-              >
-                Masuk
-              </button>
+              <p className="mt-6 text-sm text-neutral-600">
+                {authMode === "login" ? (<>Belum punya akun? <button type="button" onClick={() => { setAuthMode("register"); setLoginError(""); setRegisterInfo(""); }} className="text-primary-600 hover:text-primary-700 font-medium underline-offset-4 hover:underline">Daftar</button></>) : (<>Sudah punya akun? <button type="button" onClick={() => { setAuthMode("login"); setRegisterInfo(""); }} className="text-primary-600 hover:text-primary-700 font-medium underline-offset-4 hover:underline">Masuk</button></>)}
+              </p>
+              <p className="text-neutral-400 text-xs mt-8">? 2026 SparepartKu</p>
             </div>
-
-            <p className="text-gray-400 text-xs mt-8">© 2026 SparepartKu</p>
           </div>
         </div>
       </div>
@@ -523,28 +565,28 @@ const paginatedHistory = filteredHistory.slice(
 
   // DASHBOARD
   return (
-    <div className="min-h-screen bg-[#f7f7f7] text-gray-900">
+    <div className="min-h-screen bg-neutral-50 text-neutral-900">
       {/* TOP BAR */}
-      <div className="bg-[#1a1a1a] text-white text-xs">
+      <div className="bg-neutral-900 text-white text-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-4">
-          <p className="text-gray-300">Sistem manajemen inventaris sparepart</p>
-          <p className="text-gray-300 hidden sm:block">Login sebagai <span className="text-white font-medium">{username}</span></p>
+          <p className="text-neutral-300">Sistem manajemen inventaris sparepart</p>
+          <p className="text-neutral-300 hidden sm:block">Login sebagai <span className="text-white font-medium">{username}</span></p>
         </div>
       </div>
 
       {/* HEADER */}
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-40">
+      <header className="bg-white border-b border-neutral-200 sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="flex items-center justify-between gap-4 py-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-red-600 rounded-lg flex items-center justify-center text-white font-bold text-sm">SK</div>
+              <div className="w-10 h-10 bg-primary-600 rounded-lg flex items-center justify-center text-white font-bold text-sm">SK</div>
               <div>
-                <p className="text-lg font-bold leading-tight text-gray-900">SparepartKu</p>
-                <p className="text-[11px] text-gray-500 tracking-wide uppercase">Sparepart & Inventaris</p>
+                <p className="text-lg font-bold leading-tight text-neutral-900">SparepartKu</p>
+                <p className="text-[11px] text-neutral-500 tracking-wide uppercase">Sparepart & Inventaris</p>
               </div>
             </div>
 
-            <div className="hidden md:flex flex-1 max-w-md mx-6">
+            <div className="flex-1 max-w-md mx-0 md:mx-6">
               <label className="sr-only" htmlFor="search-header">Cari sparepart</label>
               <input
                 id="search-header"
@@ -552,15 +594,15 @@ const paginatedHistory = filteredHistory.slice(
                 placeholder="Cari sparepart..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                className="w-full border border-neutral-300 rounded-lg px-4 py-2.5 min-h-[44px] text-sm outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:border-primary-500"
               />
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="hidden sm:inline text-sm text-gray-600">Administrator</span>
+              <span className="hidden sm:inline text-sm text-neutral-600">Administrator</span>
               <button
                 onClick={handleLogout}
-                className="border border-gray-300 hover:border-red-600 hover:text-red-600 text-gray-700 px-4 py-2.5 rounded-lg text-sm font-medium"
+                className="border border-neutral-300 hover:border-primary-600 hover:text-primary-600 text-neutral-700 px-4 py-2.5 rounded-lg text-sm font-medium"
               >
                 Keluar
               </button>
@@ -568,7 +610,7 @@ const paginatedHistory = filteredHistory.slice(
           </div>
 
           {/* NAV */}
-          <nav className="flex gap-1 overflow-x-auto border-t border-gray-100 -mb-px">
+          <nav className="flex gap-1 overflow-x-auto border-t border-neutral-100 -mb-px">
             {[
               { id: "dashboard", label: "Beranda" },
               { id: "sparepart", label: "Data Sparepart" },
@@ -581,8 +623,8 @@ const paginatedHistory = filteredHistory.slice(
                 onClick={() => setActivePage(item.id)}
                 className={`px-4 py-3 text-sm font-medium whitespace-nowrap border-b-2 ${
                   activePage === item.id
-                    ? "border-red-600 text-red-600"
-                    : "border-transparent text-gray-600 hover:text-gray-900"
+                    ? "border-primary-600 text-primary-600"
+                    : "border-transparent text-neutral-600 hover:text-neutral-900"
                 }`}
               >
                 {item.label}
@@ -595,55 +637,63 @@ const paginatedHistory = filteredHistory.slice(
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         {/* MESSAGE */}
         {message && (
-          <div className="bg-white border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 text-sm flex items-start justify-between gap-4">
+          <div className="bg-white border border-primary-200 text-primary-700 px-4 py-3 rounded-lg mb-6 text-sm flex items-start justify-between gap-4">
             <span>{message}</span>
-            <button onClick={() => setMessage("")} className="text-gray-400 hover:text-gray-700" aria-label="Tutup pesan">Tutup</button>
+            <button onClick={() => setMessage("")} className="text-neutral-400 hover:text-neutral-700" aria-label="Tutup pesan">Tutup</button>
           </div>
         )}
 
         {/* HERO / BANNER */}
         {activePage === "dashboard" && (
-          <section className="bg-[#1f1f1f] text-white rounded-2xl overflow-hidden mb-8">
-            <div className="grid grid-cols-1 lg:grid-cols-2">
+          <section className="relative bg-neutral-900 text-white rounded-2xl overflow-hidden mb-8">
+            <div className="absolute inset-0">
+              <img
+                src="/images/hero-motor.jpg"
+                alt="Motorcycle sparepart workshop"
+                className="w-full h-full object-cover opacity-25"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-neutral-950 via-neutral-900/95 to-neutral-900/60" />
+            </div>
+            <div className="relative grid grid-cols-1 lg:grid-cols-2">
               <div className="p-8 md:p-10 flex flex-col justify-center">
-                <p className="text-red-400 text-sm font-semibold tracking-wider uppercase mb-3">Inventaris Sparepart</p>
-                <h1 className="text-3xl md:text-4xl font-bold leading-tight mb-4">
-                  Kelola stok sparepart dengan rapi.
+                <p className="text-primary-400 text-sm font-semibold tracking-wider uppercase mb-3">Katalog & Inventaris</p>
+                <h1 className="text-3xl md:text-4xl font-bold leading-tight mb-4 text-balance">
+                  Sparepart motor, terkelola dengan rapi.
                 </h1>
-                <p className="text-gray-300 max-w-lg mb-6">
-                  Pantau ketersediaan barang, catat transaksi masuk dan keluar, dan lihat laporan inventaris dalam satu sistem.
+                <p className="text-neutral-300 max-w-lg mb-6 leading-relaxed">
+                  Pantau stok, harga, dan transaksi sparepart motor dalam satu sistem yang cepat dan mudah dipakai.
                 </p>
                 <div className="flex flex-wrap gap-3">
                   <button
                     onClick={() => setActivePage("sparepart")}
-                    className="bg-red-600 hover:bg-red-700 text-white px-5 py-3 rounded-lg font-medium text-sm"
+                    className="bg-primary-600 hover:bg-primary-700 text-white px-5 py-3 min-h-[44px] rounded-lg font-medium text-sm transition-colors"
                   >
                     Lihat data sparepart
                   </button>
                   <button
                     onClick={() => { setMessage(""); setShowStockForm(true); }}
-                    className="border border-gray-500 hover:border-white text-white px-5 py-3 rounded-lg font-medium text-sm"
+                    className="border border-white/30 hover:border-white hover:bg-white/10 text-white px-5 py-3 min-h-[44px] rounded-lg font-medium text-sm transition-colors"
                   >
                     Catat transaksi
                   </button>
                 </div>
               </div>
-              <div className="bg-[#2a2a2a] p-8 md:p-10 flex items-center">
+              <div className="p-8 md:p-10 flex items-center">
                 <div className="w-full grid grid-cols-2 gap-4">
-                  <div className="bg-[#1f1f1f] border border-[#3a3a3a] rounded-xl p-4">
-                    <p className="text-gray-400 text-xs uppercase tracking-wide">Total sparepart</p>
+                  <div className="bg-white/10 backdrop-blur-sm border border-white/10 rounded-xl p-4">
+                    <p className="text-neutral-300 text-xs uppercase tracking-wide">Total sparepart</p>
                     <p className="text-3xl font-bold mt-2">{loading ? "..." : totalSparepart}</p>
                   </div>
-                  <div className="bg-[#1f1f1f] border border-[#3a3a3a] rounded-xl p-4">
-                    <p className="text-gray-400 text-xs uppercase tracking-wide">Total stok</p>
+                  <div className="bg-white/10 backdrop-blur-sm border border-white/10 rounded-xl p-4">
+                    <p className="text-neutral-300 text-xs uppercase tracking-wide">Total stok</p>
                     <p className="text-3xl font-bold mt-2">{loading ? "..." : totalStok}</p>
                   </div>
-                  <div className="bg-[#1f1f1f] border border-[#3a3a3a] rounded-xl p-4">
-                    <p className="text-gray-400 text-xs uppercase tracking-wide">Stok menipis</p>
-                    <p className="text-3xl font-bold mt-2 text-red-400">{loading ? "..." : stokMenipis}</p>
+                  <div className="bg-white/10 backdrop-blur-sm border border-white/10 rounded-xl p-4">
+                    <p className="text-neutral-300 text-xs uppercase tracking-wide">Stok menipis</p>
+                    <p className="text-3xl font-bold mt-2 text-primary-300">{loading ? "..." : stokMenipis}</p>
                   </div>
-                  <div className="bg-[#1f1f1f] border border-[#3a3a3a] rounded-xl p-4">
-                    <p className="text-gray-400 text-xs uppercase tracking-wide">Transaksi hari ini</p>
+                  <div className="bg-white/10 backdrop-blur-sm border border-white/10 rounded-xl p-4">
+                    <p className="text-neutral-300 text-xs uppercase tracking-wide">Transaksi hari ini</p>
                     <p className="text-3xl font-bold mt-2">{loadingHistory ? "..." : totalTransaksiHariIni}</p>
                   </div>
                 </div>
@@ -656,15 +706,15 @@ const paginatedHistory = filteredHistory.slice(
           <section className="mb-10">
             <div className="flex items-end justify-between gap-4 mb-5">
               <div>
-                <p className="text-red-600 text-xs font-semibold tracking-wider uppercase mb-1">Kategori</p>
-                <h2 className="text-2xl font-bold text-gray-900">Cari berdasarkan kategori</h2>
+                <p className="text-primary-600 text-xs font-semibold tracking-wider uppercase mb-1">Kategori</p>
+                <h2 className="text-2xl font-bold text-neutral-900">Cari berdasarkan kategori</h2>
               </div>
             </div>
             {categories.length > 0 ? (
               <div className="flex flex-wrap gap-3">
                 <button
                   onClick={() => setSearch("")}
-                  className={`px-4 py-2 rounded-full text-sm border ${search === "" ? "bg-red-600 text-white border-red-600" : "bg-white text-gray-700 border-gray-300 hover:border-red-600 hover:text-red-600"}`}
+                  className={`px-4 py-2 rounded-full text-sm border ${search === "" ? "bg-primary-600 text-white border-primary-600" : "bg-white text-neutral-700 border-neutral-300 hover:border-primary-600 hover:text-primary-600"}`}
                 >
                   Semua
                 </button>
@@ -672,14 +722,14 @@ const paginatedHistory = filteredHistory.slice(
                   <button
                     key={cat}
                     onClick={() => setSearch(cat)}
-                    className={`px-4 py-2 rounded-full text-sm border ${search.toLowerCase() === cat.toLowerCase() ? "bg-red-600 text-white border-red-600" : "bg-white text-gray-700 border-gray-300 hover:border-red-600 hover:text-red-600"}`}
+                    className={`px-4 py-2 rounded-full text-sm border ${search.toLowerCase() === cat.toLowerCase() ? "bg-primary-600 text-white border-primary-600" : "bg-white text-neutral-700 border-neutral-300 hover:border-primary-600 hover:text-primary-600"}`}
                   >
                     {cat}
                   </button>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-gray-500">Kategori akan muncul setelah ada data sparepart.</p>
+              <p className="text-sm text-neutral-500">Kategori akan muncul setelah ada data sparepart.</p>
             )}
           </section>
         )}
@@ -689,20 +739,20 @@ const paginatedHistory = filteredHistory.slice(
           <section className="mb-10">
             <div className="flex items-end justify-between gap-4 mb-5">
               <div>
-                <p className="text-red-600 text-xs font-semibold tracking-wider uppercase mb-1">Daftar sparepart</p>
-                <h2 className="text-2xl font-bold text-gray-900">Sparepart tersedia</h2>
+                <p className="text-primary-600 text-xs font-semibold tracking-wider uppercase mb-1">Daftar sparepart</p>
+                <h2 className="text-2xl font-bold text-neutral-900">Sparepart tersedia</h2>
               </div>
-              <button onClick={() => setActivePage("sparepart")} className="text-sm font-medium text-red-600 hover:text-red-700">
+              <button onClick={() => setActivePage("sparepart")} className="text-sm font-medium text-primary-600 hover:text-primary-700">
                 Lihat semua
               </button>
             </div>
 
             {loading ? (
-              <div className="bg-white border border-gray-200 rounded-xl p-8 text-center text-gray-500">Memuat data sparepart...</div>
+              <div className="bg-white border border-neutral-200 rounded-xl p-8 text-center text-neutral-500">Memuat data sparepart...</div>
             ) : error ? (
-              <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl">{error}</div>
+              <div className="bg-primary-50 border border-primary-200 text-primary-700 p-4 rounded-xl">{error}</div>
             ) : visibleParts.length === 0 ? (
-              <div className="bg-white border border-gray-200 rounded-xl p-8 text-center text-gray-500">
+              <div className="bg-white border border-neutral-200 rounded-xl p-8 text-center text-neutral-500">
                 {spareparts.length === 0 ? "Belum ada data sparepart." : "Sparepart tidak ditemukan."}
               </div>
             ) : (
@@ -710,24 +760,36 @@ const paginatedHistory = filteredHistory.slice(
                 {visibleParts.map((part) => {
                   const status = part.stock <= 10 ? "Stok menipis" : "Tersedia";
                   return (
-                    <div key={part.item_id} className="bg-white border border-gray-200 rounded-xl overflow-hidden flex flex-col">
-                      <div className="bg-gray-100 aspect-[4/3] flex items-center justify-center border-b border-gray-200">
-                        <div className="text-center px-4">
-                          <div className="w-14 h-14 mx-auto rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-700 font-bold text-lg mb-2">
-                            {(part.category || part.name || "S").charAt(0).toUpperCase()}
+                    <div key={part.item_id} className="bg-white border border-neutral-200 rounded-xl overflow-hidden flex flex-col shadow-sm hover:shadow-md transition-shadow duration-200">
+                      <div className="bg-neutral-100 aspect-[4/3] border-b border-neutral-200 overflow-hidden">
+                        <img
+                          src={productImage(part.name)}
+                          alt={part.name}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                          onError={handleImgError}
+                        />
+                        <div className="hidden w-full h-full items-center justify-center text-center px-4">
+                          <div>
+                            <div className="w-14 h-14 mx-auto rounded-full bg-white border border-neutral-200 flex items-center justify-center text-neutral-700 font-bold text-lg mb-2">
+                              {(part.category || part.name || "S").charAt(0).toUpperCase()}
+                            </div>
+                            <p className="text-xs text-neutral-500 uppercase tracking-wide">{part.category || "Sparepart"}</p>
                           </div>
-                          <p className="text-xs text-gray-500 uppercase tracking-wide">{part.category || "Sparepart"}</p>
                         </div>
                       </div>
                       <div className="p-4 flex flex-col gap-2 flex-1">
-                        <p className="text-xs text-gray-500">SP{part.item_id.padStart(3, "0")}</p>
-                        <h3 className="font-semibold text-gray-900 leading-snug">{part.name}</h3>
-                        <p className="text-red-600 font-bold">{formatRupiah(part.price)}</p>
-                        <div className="flex items-center justify-between gap-2 mt-auto pt-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs text-neutral-500">SP{part.item_id.padStart(3, "0")}</p>
                           <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${status === "Tersedia" ? "bg-green-50 text-green-700 border border-green-200" : "bg-orange-50 text-orange-700 border border-orange-200"}`}>
                             {status}
                           </span>
-                          <span className="text-xs text-gray-500">Stok: {part.stock}</span>
+                        </div>
+                        <h3 className="font-semibold text-neutral-900 leading-snug line-clamp-2">{part.name}</h3>
+                        <p className="text-xs text-neutral-500">{part.category || "Sparepart"}</p>
+                        <div className="flex items-center justify-between gap-2 mt-auto pt-2">
+                          <p className="text-primary-600 font-bold">{formatRupiah(part.price)}</p>
+                          <span className="text-xs text-neutral-500">Stok: {part.stock}</span>
                         </div>
                       </div>
                     </div>
@@ -740,36 +802,36 @@ const paginatedHistory = filteredHistory.slice(
 
         {/* RINGKASAN TRANSAKSI (DASHBOARD) */}
         {activePage === "dashboard" && (
-          <section className="bg-white border border-gray-200 rounded-xl p-6 mb-8">
+          <section className="bg-white border border-neutral-200 rounded-xl p-6 mb-8">
             <div className="flex items-end justify-between gap-4 mb-5">
               <div>
-                <p className="text-red-600 text-xs font-semibold tracking-wider uppercase mb-1">Aktivitas</p>
-                <h2 className="text-xl font-bold text-gray-900">Riwayat transaksi terbaru</h2>
+                <p className="text-primary-600 text-xs font-semibold tracking-wider uppercase mb-1">Aktivitas</p>
+                <h2 className="text-xl font-bold text-neutral-900">Riwayat transaksi terbaru</h2>
               </div>
-              <button onClick={() => setActivePage("transaksi")} className="text-sm font-medium text-red-600 hover:text-red-700">
+              <button onClick={() => setActivePage("transaksi")} className="text-sm font-medium text-primary-600 hover:text-primary-700">
                 Lihat semua
               </button>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-gray-200 text-gray-500">
-                    <th className="py-3 pr-4 font-medium">Tanggal</th>
-                    <th className="py-3 pr-4 font-medium">Sparepart</th>
-                    <th className="py-3 pr-4 font-medium">Jenis</th>
-                    <th className="py-3 pr-4 font-medium">Jumlah</th>
+                  <tr className="border-b border-neutral-200 text-neutral-500">
+                    <th scope="col" className="py-3 pr-4 font-medium">Tanggal</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Sparepart</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Jenis</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Jumlah</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loadingHistory ? (
-                    <tr><td colSpan={4} className="py-6 text-center text-gray-500">Memuat riwayat transaksi...</td></tr>
+                    <tr><td colSpan={4} className="py-6 text-center text-neutral-500">Memuat riwayat transaksi...</td></tr>
                   ) : stockHistory.length === 0 ? (
-                    <tr><td colSpan={4} className="py-6 text-center text-gray-500">Belum ada riwayat transaksi.</td></tr>
+                    <tr><td colSpan={4} className="py-6 text-center text-neutral-500">Belum ada riwayat transaksi.</td></tr>
                   ) : (
                     stockHistory.slice(0, 5).map((t) => (
-                      <tr key={t.transaction_id} className="border-b border-gray-100">
-                        <td className="py-3 pr-4 text-gray-600">{new Date(t.created_at).toLocaleString("id-ID")}</td>
-                        <td className="py-3 pr-4 font-medium text-gray-900">{t.sparepart_name}</td>
+                      <tr key={t.transaction_id} className="border-b border-neutral-100">
+                        <td className="py-3 pr-4 text-neutral-600">{new Date(t.created_at).toLocaleString("id-ID")}</td>
+                        <td className="py-3 pr-4 font-medium text-neutral-900">{t.sparepart_name}</td>
                         <td className="py-3 pr-4">
                           <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${t.transaction_type === "masuk" ? "bg-green-50 text-green-700 border border-green-200" : "bg-orange-50 text-orange-700 border border-orange-200"}`}>
                             {t.transaction_type === "masuk" ? "Masuk" : "Keluar"}
@@ -786,19 +848,19 @@ const paginatedHistory = filteredHistory.slice(
         )}
         {/* MODAL TRANSAKSI STOK */}
         {showStockForm && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-xl border border-gray-200 p-6 w-full max-w-lg">
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true">
+            <div className="bg-white rounded-xl border border-neutral-200 p-6 w-full max-w-lg">
               <div className="flex items-start justify-between gap-4 mb-5">
                 <div>
-                  <h3 className="text-xl font-bold text-gray-900">Transaksi stok</h3>
-                  <p className="text-sm text-gray-500 mt-1">Catat barang masuk atau keluar.</p>
+                  <h3 className="text-xl font-bold text-neutral-900">Transaksi stok</h3>
+                  <p className="text-sm text-neutral-500 mt-1">Catat barang masuk atau keluar.</p>
                 </div>
-                <button onClick={() => setShowStockForm(false)} className="text-gray-400 hover:text-gray-700 text-sm">Tutup</button>
+                <button onClick={() => setShowStockForm(false)} className="text-neutral-400 hover:text-neutral-700 text-sm">Tutup</button>
               </div>
               <form onSubmit={handleStockTransaction} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-700">Pilih sparepart</label>
-                  <select required value={stockFormData.sparepart_id} onChange={(e) => setStockFormData({ ...stockFormData, sparepart_id: e.target.value })} className="w-full border border-gray-300 rounded-lg px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-red-500">
+                  <label className="block text-sm font-medium mb-1 text-neutral-700">Pilih sparepart</label>
+                  <select required value={stockFormData.sparepart_id} onChange={(e) => setStockFormData({ ...stockFormData, sparepart_id: e.target.value })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
                     <option value="">Pilih sparepart</option>
                     {spareparts.map((part) => (
                       <option key={part.item_id} value={part.item_id}>{part.name} (Stok: {part.stock})</option>
@@ -806,23 +868,23 @@ const paginatedHistory = filteredHistory.slice(
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-700">Jenis transaksi</label>
-                  <select value={stockFormData.transaction_type} onChange={(e) => setStockFormData({ ...stockFormData, transaction_type: e.target.value })} className="w-full border border-gray-300 rounded-lg px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-red-500">
+                  <label className="block text-sm font-medium mb-1 text-neutral-700">Jenis transaksi</label>
+                  <select value={stockFormData.transaction_type} onChange={(e) => setStockFormData({ ...stockFormData, transaction_type: e.target.value })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
                     <option value="masuk">Stok masuk</option>
                     <option value="keluar">Stok keluar</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-700">Jumlah</label>
-                  <input type="number" min="1" required value={stockFormData.quantity} onChange={(e) => setStockFormData({ ...stockFormData, quantity: Number(e.target.value) })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Masukkan jumlah" />
+                  <label className="block text-sm font-medium mb-1 text-neutral-700">Jumlah</label>
+                  <input type="number" min="1" required value={stockFormData.quantity} onChange={(e) => setStockFormData({ ...stockFormData, quantity: Number(e.target.value) })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" placeholder="Masukkan jumlah" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-700">Catatan</label>
-                  <textarea value={stockFormData.note} onChange={(e) => setStockFormData({ ...stockFormData, note: e.target.value })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Contoh: Pembelian dari supplier" rows={3} />
+                  <label className="block text-sm font-medium mb-1 text-neutral-700">Catatan</label>
+                  <textarea value={stockFormData.note} onChange={(e) => setStockFormData({ ...stockFormData, note: e.target.value })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" placeholder="Contoh: Pembelian dari supplier" rows={3} />
                 </div>
                 <div className="flex justify-end gap-3 pt-2">
-                  <button type="button" onClick={() => setShowStockForm(false)} className="px-4 py-3 rounded-lg border border-gray-300 hover:bg-gray-50 text-sm font-medium">Batal</button>
-                  <button type="submit" className="px-5 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium text-sm">Simpan transaksi</button>
+                  <button type="button" onClick={() => setShowStockForm(false)} className="px-4 py-3 min-h-[44px] rounded-lg border border-neutral-300 hover:bg-neutral-50 text-sm font-medium">Batal</button>
+                  <button type="submit" className="px-5 py-3 min-h-[44px] bg-primary-600 hover:bg-primary-700 text-white rounded-lg font-medium text-sm">Simpan transaksi</button>
                 </div>
               </form>
             </div>
@@ -831,41 +893,41 @@ const paginatedHistory = filteredHistory.slice(
 
         {/* MODAL EDIT */}
         {editPart && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-xl border border-gray-200 p-6 w-full max-w-lg">
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true">
+            <div className="bg-white rounded-xl border border-neutral-200 p-6 w-full max-w-lg">
               <div className="flex items-start justify-between gap-4 mb-5">
                 <div>
-                  <h3 className="text-xl font-bold text-gray-900">Edit sparepart</h3>
-                  <p className="text-sm text-gray-500 mt-1">Perbarui data sparepart yang dipilih.</p>
+                  <h3 className="text-xl font-bold text-neutral-900">Edit sparepart</h3>
+                  <p className="text-sm text-neutral-500 mt-1">Perbarui data sparepart yang dipilih.</p>
                 </div>
-                <button onClick={() => setEditPart(null)} className="text-gray-400 hover:text-gray-700 text-sm">Tutup</button>
+                <button onClick={() => setEditPart(null)} className="text-neutral-400 hover:text-neutral-700 text-sm">Tutup</button>
               </div>
               <form onSubmit={handleEditSparepart} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-700">Nama sparepart</label>
-                  <input type="text" required value={editFormData.name} onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" />
+                  <label className="block text-sm font-medium mb-1 text-neutral-700">Nama sparepart</label>
+                  <input type="text" required value={editFormData.name} onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-700">Kategori</label>
-                  <input type="text" required value={editFormData.category} onChange={(e) => setEditFormData({ ...editFormData, category: e.target.value })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" />
+                  <label className="block text-sm font-medium mb-1 text-neutral-700">Kategori</label>
+                  <input type="text" required value={editFormData.category} onChange={(e) => setEditFormData({ ...editFormData, category: e.target.value })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium mb-1 text-gray-700">Stok</label>
-                    <input type="number" min="0" required value={editFormData.stock} onChange={(e) => setEditFormData({ ...editFormData, stock: Number(e.target.value) })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" />
+                    <label className="block text-sm font-medium mb-1 text-neutral-700">Stok</label>
+                    <input type="number" min="0" required value={editFormData.stock} onChange={(e) => setEditFormData({ ...editFormData, stock: Number(e.target.value) })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium mb-1 text-gray-700">Harga</label>
-                    <input type="number" min="0" required value={editFormData.price} onChange={(e) => setEditFormData({ ...editFormData, price: Number(e.target.value) })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" />
+                    <label className="block text-sm font-medium mb-1 text-neutral-700">Harga</label>
+                    <input type="number" min="0" required value={editFormData.price} onChange={(e) => setEditFormData({ ...editFormData, price: Number(e.target.value) })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-700">Deskripsi</label>
-                  <textarea value={editFormData.description} onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" rows={3} />
+                  <label className="block text-sm font-medium mb-1 text-neutral-700">Deskripsi</label>
+                  <textarea value={editFormData.description} onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" rows={3} />
                 </div>
                 <div className="flex justify-end gap-3 pt-2">
-                  <button type="button" onClick={() => setEditPart(null)} className="px-4 py-3 rounded-lg border border-gray-300 hover:bg-gray-50 text-sm font-medium">Batal</button>
-                  <button type="submit" className="px-5 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium text-sm">Simpan perubahan</button>
+                  <button type="button" onClick={() => setEditPart(null)} className="px-4 py-3 min-h-[44px] rounded-lg border border-neutral-300 hover:bg-neutral-50 text-sm font-medium">Batal</button>
+                  <button type="submit" className="px-5 py-3 min-h-[44px] bg-primary-600 hover:bg-primary-700 text-white rounded-lg font-medium text-sm">Simpan perubahan</button>
                 </div>
               </form>
             </div>
@@ -874,41 +936,41 @@ const paginatedHistory = filteredHistory.slice(
 
         {/* MODAL TAMBAH */}
         {showForm && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-xl border border-gray-200 p-6 w-full max-w-lg">
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true">
+            <div className="bg-white rounded-xl border border-neutral-200 p-6 w-full max-w-lg">
               <div className="flex items-start justify-between gap-4 mb-5">
                 <div>
-                  <h3 className="text-xl font-bold text-gray-900">Tambah sparepart</h3>
-                  <p className="text-sm text-gray-500 mt-1">Masukkan data sparepart baru.</p>
+                  <h3 className="text-xl font-bold text-neutral-900">Tambah sparepart</h3>
+                  <p className="text-sm text-neutral-500 mt-1">Masukkan data sparepart baru.</p>
                 </div>
-                <button onClick={() => setShowForm(false)} className="text-gray-400 hover:text-gray-700 text-sm">Tutup</button>
+                <button onClick={() => setShowForm(false)} className="text-neutral-400 hover:text-neutral-700 text-sm">Tutup</button>
               </div>
               <form onSubmit={handleAddSparepart} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-700">Nama sparepart</label>
-                  <input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Nama sparepart" />
+                  <label className="block text-sm font-medium mb-1 text-neutral-700">Nama sparepart</label>
+                  <input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" placeholder="Nama sparepart" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-700">Kategori</label>
-                  <input type="text" required value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Kategori sparepart" />
+                  <label className="block text-sm font-medium mb-1 text-neutral-700">Kategori</label>
+                  <input type="text" required value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" placeholder="Kategori sparepart" />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium mb-1 text-gray-700">Stok</label>
-                    <input type="number" required min="0" value={formData.stock} onChange={(e) => setFormData({ ...formData, stock: Number(e.target.value) })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" />
+                    <label className="block text-sm font-medium mb-1 text-neutral-700">Stok</label>
+                    <input type="number" required min="0" value={formData.stock} onChange={(e) => setFormData({ ...formData, stock: Number(e.target.value) })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium mb-1 text-gray-700">Harga</label>
-                    <input type="number" required min="0" value={formData.price} onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Harga sparepart" />
+                    <label className="block text-sm font-medium mb-1 text-neutral-700">Harga</label>
+                    <input type="number" required min="0" value={formData.price} onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" placeholder="Harga sparepart" />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1 text-gray-700">Deskripsi</label>
-                  <textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Deskripsi sparepart" rows={3} />
+                  <label className="block text-sm font-medium mb-1 text-neutral-700">Deskripsi</label>
+                  <textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" placeholder="Deskripsi sparepart" rows={3} />
                 </div>
                 <div className="flex justify-end gap-3 pt-2">
-                  <button type="button" onClick={() => setShowForm(false)} className="px-4 py-3 rounded-lg border border-gray-300 hover:bg-gray-50 text-sm font-medium">Batal</button>
-                  <button type="submit" className="px-5 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium text-sm">Simpan</button>
+                  <button type="button" onClick={() => setShowForm(false)} className="px-4 py-3 min-h-[44px] rounded-lg border border-neutral-300 hover:bg-neutral-50 text-sm font-medium">Batal</button>
+                  <button type="submit" className="px-5 py-3 min-h-[44px] bg-primary-600 hover:bg-primary-700 text-white rounded-lg font-medium text-sm">Simpan</button>
                 </div>
               </form>
             </div>
@@ -916,54 +978,59 @@ const paginatedHistory = filteredHistory.slice(
         )}
         {/* DATA SPAREPART */}
         {activePage === "sparepart" && (
-          <section className="bg-white border border-gray-200 rounded-xl p-6">
+          <section className="bg-white border border-neutral-200 rounded-xl p-6">
             <div className="flex flex-col md:flex-row justify-between gap-4 mb-6">
               <div>
-                <p className="text-red-600 text-xs font-semibold tracking-wider uppercase mb-1">Inventaris</p>
-                <h2 className="text-2xl font-bold text-gray-900">Data sparepart</h2>
-                <p className="text-gray-500 text-sm mt-1">Kelola daftar persediaan suku cadang.</p>
+                <p className="text-primary-600 text-xs font-semibold tracking-wider uppercase mb-1">Inventaris</p>
+                <h2 className="text-2xl font-bold text-neutral-900">Data sparepart</h2>
+                <p className="text-neutral-500 text-sm mt-1">Kelola daftar persediaan suku cadang.</p>
               </div>
               <div className="flex flex-wrap gap-3">
-                <button onClick={() => { setMessage(""); setShowStockForm(true); }} className="border border-gray-300 hover:border-red-600 hover:text-red-600 text-gray-800 px-5 py-3 rounded-lg font-medium text-sm">
+                <button onClick={() => { setMessage(""); setShowStockForm(true); }} className="border border-neutral-300 hover:border-primary-600 hover:text-primary-600 text-neutral-800 px-5 py-3 rounded-lg font-medium text-sm">
                   Catat transaksi stok
                 </button>
-                <button onClick={() => { setMessage(""); setShowForm(true); }} className="bg-red-600 hover:bg-red-700 text-white px-5 py-3 rounded-lg font-medium text-sm">
+                <button onClick={() => { setMessage(""); setShowForm(true); }} className="bg-primary-600 hover:bg-primary-700 text-white px-5 py-3 min-h-[44px] rounded-lg font-medium text-sm">
                   Tambah sparepart
                 </button>
               </div>
             </div>
 
             <div className="mb-5">
-              <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="search-sparepart">Cari sparepart</label>
-              <input id="search-sparepart" type="text" placeholder="Nama atau kode sparepart..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full md:w-96 border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500" />
+              <label className="block text-sm font-medium text-neutral-700 mb-1" htmlFor="search-sparepart">Cari sparepart</label>
+              <input id="search-sparepart" type="text" placeholder="Nama atau kode sparepart..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full md:w-96 border border-neutral-300 rounded-lg px-4 py-3 outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:border-primary-500" />
             </div>
 
-            {error && <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg mb-4 text-sm">{error}</div>}
+            {error && <div className="bg-primary-50 border border-primary-200 text-primary-700 p-4 rounded-lg mb-4 text-sm">{error}</div>}
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-gray-200 text-gray-500">
-                    <th className="py-3 pr-4 font-medium">Kode</th>
-                    <th className="py-3 pr-4 font-medium">Nama sparepart</th>
-                    <th className="py-3 pr-4 font-medium">Kategori</th>
-                    <th className="py-3 pr-4 font-medium">Stok</th>
-                    <th className="py-3 pr-4 font-medium">Harga</th>
-                    <th className="py-3 pr-4 font-medium">Status</th>
-                    <th className="py-3 pr-4 font-medium">Aksi</th>
+                  <tr className="border-b border-neutral-200 text-neutral-500">
+                    <th scope="col" className="py-3 pr-4 font-medium">Kode</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Nama sparepart</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Kategori</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Stok</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Harga</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Status</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan={7} className="py-8 text-center text-gray-500">Memuat data sparepart...</td></tr>
+                    <tr><td colSpan={7} className="py-8 text-center text-neutral-500">Memuat data sparepart...</td></tr>
                   ) : (
                     filteredParts.map((part) => {
                       const status = part.stock <= 10 ? "Stok menipis" : "Tersedia";
                       return (
-                        <tr key={part.item_id} className="border-b border-gray-100 hover:bg-gray-50">
-                          <td className="py-4 pr-4 font-medium text-gray-900">SP{part.item_id.padStart(3, "0")}</td>
-                          <td className="py-4 pr-4">{part.name}</td>
-                          <td className="py-4 pr-4 text-gray-600">{part.category}</td>
+                        <tr key={part.item_id} className="border-b border-neutral-100 hover:bg-neutral-50">
+                          <td className="py-4 pr-4 font-medium text-neutral-900">SP{part.item_id.padStart(3, "0")}</td>
+                          <td className="py-4 pr-4">
+                            <div className="flex items-center gap-3">
+                              <img src={productImage(part.name)} alt={part.name} className="w-10 h-10 rounded-lg object-cover border border-neutral-200 bg-neutral-100 flex-shrink-0" loading="lazy" onError={handleImgError} />
+                              <span className="font-medium text-neutral-900">{part.name}</span>
+                            </div>
+                          </td>
+                          <td className="py-4 pr-4 text-neutral-600">{part.category}</td>
                           <td className="py-4 pr-4 font-semibold">{part.stock}</td>
                           <td className="py-4 pr-4">{formatRupiah(part.price)}</td>
                           <td className="py-4 pr-4">
@@ -979,13 +1046,13 @@ const paginatedHistory = filteredHistory.slice(
                                   setEditFormData({ name: part.name, category: part.category, stock: part.stock, price: part.price, description: part.description || "" });
                                   setMessage("");
                                 }}
-                                className="px-3 py-2 rounded-lg border border-gray-300 text-gray-700 hover:border-red-600 hover:text-red-600 text-sm font-medium"
+                                className="px-3 py-2 min-h-[44px] rounded-lg border border-neutral-300 text-neutral-700 hover:border-primary-600 hover:text-primary-600 text-sm font-medium"
                               >
                                 Edit
                               </button>
                               <button
                                 onClick={() => handleDeleteSparepart(part.item_id)}
-                                className="px-3 py-2 rounded-lg border border-gray-300 text-gray-700 hover:border-red-600 hover:text-red-600 text-sm font-medium"
+                                className="px-3 py-2 min-h-[44px] rounded-lg border border-neutral-300 text-neutral-700 hover:border-primary-600 hover:text-primary-600 text-sm font-medium"
                               >
                                 Hapus
                               </button>
@@ -996,7 +1063,7 @@ const paginatedHistory = filteredHistory.slice(
                     })
                   )}
                   {!loading && filteredParts.length === 0 && (
-                    <tr><td colSpan={7} className="py-8 text-center text-gray-500">Sparepart tidak ditemukan.</td></tr>
+                    <tr><td colSpan={7} className="py-8 text-center text-neutral-500">Sparepart tidak ditemukan.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -1006,26 +1073,26 @@ const paginatedHistory = filteredHistory.slice(
 
         {/* HALAMAN TRANSAKSI */}
         {activePage === "transaksi" && (
-          <section className="bg-white border border-gray-200 rounded-xl p-6">
+          <section className="bg-white border border-neutral-200 rounded-xl p-6">
             <div className="flex flex-col md:flex-row justify-between gap-4 mb-6">
               <div>
-                <p className="text-red-600 text-xs font-semibold tracking-wider uppercase mb-1">Stok</p>
-                <h2 className="text-2xl font-bold text-gray-900">Riwayat transaksi</h2>
-                <p className="text-gray-500 text-sm mt-1">Catatan aktivitas stok masuk dan stok keluar.</p>
+                <p className="text-primary-600 text-xs font-semibold tracking-wider uppercase mb-1">Stok</p>
+                <h2 className="text-2xl font-bold text-neutral-900">Riwayat transaksi</h2>
+                <p className="text-neutral-500 text-sm mt-1">Catatan aktivitas stok masuk dan stok keluar.</p>
               </div>
-              <button onClick={() => { setMessage(""); setShowStockForm(true); }} className="bg-red-600 hover:bg-red-700 text-white px-5 py-3 rounded-lg font-medium text-sm self-start">
+              <button onClick={() => { setMessage(""); setShowStockForm(true); }} className="bg-primary-600 hover:bg-primary-700 text-white px-5 py-3 rounded-lg font-medium text-sm self-start">
                 Catat transaksi stok
               </button>
             </div>
 
             <div className="flex flex-col md:flex-row gap-4 mb-5">
               <div className="w-full md:flex-1">
-                <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="search-history">Cari transaksi</label>
-                <input id="search-history" type="text" placeholder="Nama sparepart atau catatan..." value={searchHistory} onChange={(e) => { setSearchHistory(e.target.value); setCurrentHistoryPage(1); }} className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-red-500" />
+                <label className="block text-sm font-medium text-neutral-700 mb-1" htmlFor="search-history">Cari transaksi</label>
+                <input id="search-history" type="text" placeholder="Nama sparepart atau catatan..." value={searchHistory} onChange={(e) => { setSearchHistory(e.target.value); setCurrentHistoryPage(1); }} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" />
               </div>
               <div className="w-full md:w-56">
-                <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="filter-history">Jenis transaksi</label>
-                <select id="filter-history" value={filterTransaction} onChange={(e) => { setFilterTransaction(e.target.value); setCurrentHistoryPage(1); }} className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-red-500 bg-white">
+                <label className="block text-sm font-medium text-neutral-700 mb-1" htmlFor="filter-history">Jenis transaksi</label>
+                <select id="filter-history" value={filterTransaction} onChange={(e) => { setFilterTransaction(e.target.value); setCurrentHistoryPage(1); }} className="w-full border border-neutral-300 rounded-lg px-4 py-3 min-h-[44px] outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 bg-white">
                   <option value="semua">Semua transaksi</option>
                   <option value="masuk">Stok masuk</option>
                   <option value="keluar">Stok keluar</option>
@@ -1036,74 +1103,74 @@ const paginatedHistory = filteredHistory.slice(
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-gray-200 text-gray-500">
-                    <th className="py-3 pr-4 font-medium">Tanggal</th>
-                    <th className="py-3 pr-4 font-medium">Nama sparepart</th>
-                    <th className="py-3 pr-4 font-medium">Jenis</th>
-                    <th className="py-3 pr-4 font-medium">Jumlah</th>
-                    <th className="py-3 pr-4 font-medium">Catatan</th>
+                  <tr className="border-b border-neutral-200 text-neutral-500">
+                    <th scope="col" className="py-3 pr-4 font-medium">Tanggal</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Nama sparepart</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Jenis</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Jumlah</th>
+                    <th scope="col" className="py-3 pr-4 font-medium">Catatan</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loadingHistory ? (
-                    <tr><td colSpan={5} className="py-8 text-center text-gray-500">Memuat riwayat transaksi...</td></tr>
+                    <tr><td colSpan={5} className="py-8 text-center text-neutral-500">Memuat riwayat transaksi...</td></tr>
                   ) : filteredHistory.length > 0 ? (
                     paginatedHistory.map((transaction) => (
-                      <tr key={transaction.transaction_id} className="border-b border-gray-100 hover:bg-gray-50">
-                        <td className="py-4 pr-4 text-gray-600">{new Date(transaction.created_at).toLocaleString("id-ID")}</td>
-                        <td className="py-4 pr-4 font-medium text-gray-900">{transaction.sparepart_name}</td>
+                      <tr key={transaction.transaction_id} className="border-b border-neutral-100 hover:bg-neutral-50">
+                        <td className="py-4 pr-4 text-neutral-600">{new Date(transaction.created_at).toLocaleString("id-ID")}</td>
+                        <td className="py-4 pr-4 font-medium text-neutral-900">{transaction.sparepart_name}</td>
                         <td className="py-4 pr-4">
                           <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${transaction.transaction_type === "masuk" ? "bg-green-50 text-green-700 border border-green-200" : "bg-orange-50 text-orange-700 border border-orange-200"}`}>
                             {transaction.transaction_type === "masuk" ? "Stok masuk" : "Stok keluar"}
                           </span>
                         </td>
                         <td className="py-4 pr-4 font-semibold">{transaction.quantity}</td>
-                        <td className="py-4 pr-4 text-gray-500">{transaction.note || "-"}</td>
+                        <td className="py-4 pr-4 text-neutral-500">{transaction.note || "-"}</td>
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan={5} className="py-8 text-center text-gray-500">{stockHistory.length === 0 ? "Belum ada riwayat transaksi." : "Transaksi tidak ditemukan."}</td></tr>
+                    <tr><td colSpan={5} className="py-8 text-center text-neutral-500">{stockHistory.length === 0 ? "Belum ada riwayat transaksi." : "Transaksi tidak ditemukan."}</td></tr>
                   )}
                 </tbody>
               </table>
             </div>
 
             <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mt-6">
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-neutral-500">
                 Menampilkan {filteredHistory.length > 0 ? startHistoryIndex + 1 : 0} - {Math.min(startHistoryIndex + itemsPerPage, filteredHistory.length)} dari {filteredHistory.length} transaksi
               </p>
               <div className="flex items-center gap-2">
-                <button onClick={() => setCurrentHistoryPage((prev) => Math.max(prev - 1, 1))} disabled={currentHistoryPage <= 1} className="px-4 py-2 rounded-lg border border-gray-300 text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50">Sebelumnya</button>
-                <span className="px-3 py-2 text-sm text-gray-600">Halaman {totalHistoryPages === 0 ? 0 : currentHistoryPage} dari {totalHistoryPages}</span>
-                <button onClick={() => setCurrentHistoryPage((prev) => Math.min(prev + 1, totalHistoryPages))} disabled={currentHistoryPage >= totalHistoryPages} className="px-4 py-2 rounded-lg border border-gray-300 text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50">Berikutnya</button>
+                <button onClick={() => setCurrentHistoryPage((prev) => Math.max(prev - 1, 1))} disabled={currentHistoryPage <= 1} className="px-4 py-2 min-h-[44px] rounded-lg border border-neutral-300 text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-neutral-50">Sebelumnya</button>
+                <span className="px-3 py-2 text-sm text-neutral-600">Halaman {totalHistoryPages === 0 ? 0 : currentHistoryPage} dari {totalHistoryPages}</span>
+                <button onClick={() => setCurrentHistoryPage((prev) => Math.min(prev + 1, totalHistoryPages))} disabled={currentHistoryPage >= totalHistoryPages} className="px-4 py-2 min-h-[44px] rounded-lg border border-neutral-300 text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-neutral-50">Berikutnya</button>
               </div>
             </div>
           </section>
         )}
         {/* HALAMAN LAPORAN */}
         {activePage === "laporan" && (
-          <section className="bg-white border border-gray-200 rounded-xl p-6">
+          <section className="bg-white border border-neutral-200 rounded-xl p-6">
             <div className="mb-6">
-              <p className="text-red-600 text-xs font-semibold tracking-wider uppercase mb-1">Ringkasan</p>
-              <h2 className="text-2xl font-bold text-gray-900">Laporan inventaris</h2>
-              <p className="text-gray-500 text-sm mt-1">Ringkasan data persediaan sparepart.</p>
+              <p className="text-primary-600 text-xs font-semibold tracking-wider uppercase mb-1">Ringkasan</p>
+              <h2 className="text-2xl font-bold text-neutral-900">Laporan inventaris</h2>
+              <p className="text-neutral-500 text-sm mt-1">Ringkasan data persediaan sparepart.</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-              <div className="border border-gray-200 rounded-xl p-5">
-                <p className="text-gray-500 text-sm">Total sparepart</p>
-                <p className="text-3xl font-bold mt-2 text-gray-900">{totalSparepart}</p>
+              <div className="border border-neutral-200 rounded-xl p-5">
+                <p className="text-neutral-500 text-sm">Total sparepart</p>
+                <p className="text-3xl font-bold mt-2 text-neutral-900">{totalSparepart}</p>
               </div>
-              <div className="border border-gray-200 rounded-xl p-5">
-                <p className="text-gray-500 text-sm">Total stok</p>
-                <p className="text-3xl font-bold mt-2 text-gray-900">{totalStok}</p>
+              <div className="border border-neutral-200 rounded-xl p-5">
+                <p className="text-neutral-500 text-sm">Total stok</p>
+                <p className="text-3xl font-bold mt-2 text-neutral-900">{totalStok}</p>
               </div>
-              <div className="border border-gray-200 rounded-xl p-5">
-                <p className="text-gray-500 text-sm">Stok menipis</p>
-                <p className="text-3xl font-bold mt-2 text-red-600">{stokMenipis}</p>
+              <div className="border border-neutral-200 rounded-xl p-5">
+                <p className="text-neutral-500 text-sm">Stok menipis</p>
+                <p className="text-3xl font-bold mt-2 text-primary-600">{stokMenipis}</p>
               </div>
-              <div className="border border-gray-200 rounded-xl p-5">
-                <p className="text-gray-500 text-sm">Nilai inventaris</p>
-                <p className="text-2xl font-bold mt-2 text-gray-900">{formatRupiah(totalNilaiInventaris)}</p>
+              <div className="border border-neutral-200 rounded-xl p-5">
+                <p className="text-neutral-500 text-sm">Nilai inventaris</p>
+                <p className="text-2xl font-bold mt-2 text-neutral-900">{formatRupiah(totalNilaiInventaris)}</p>
               </div>
             </div>
           </section>
@@ -1111,41 +1178,41 @@ const paginatedHistory = filteredHistory.slice(
 
         {/* HALAMAN PENGATURAN */}
         {activePage === "pengaturan" && (
-          <section className="bg-white border border-gray-200 rounded-xl p-6">
+          <section className="bg-white border border-neutral-200 rounded-xl p-6">
             <div className="mb-6">
-              <p className="text-red-600 text-xs font-semibold tracking-wider uppercase mb-1">Sistem</p>
-              <h2 className="text-2xl font-bold text-gray-900">Pengaturan</h2>
-              <p className="text-gray-500 text-sm mt-1">Informasi sistem SparepartKu.</p>
+              <p className="text-primary-600 text-xs font-semibold tracking-wider uppercase mb-1">Sistem</p>
+              <h2 className="text-2xl font-bold text-neutral-900">Pengaturan</h2>
+              <p className="text-neutral-500 text-sm mt-1">Informasi sistem SparepartKu.</p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="border border-gray-200 rounded-xl p-5">
-                <h3 className="font-semibold text-lg mb-4 text-gray-900">Informasi aplikasi</h3>
+              <div className="border border-neutral-200 rounded-xl p-5">
+                <h3 className="font-semibold text-lg mb-4 text-neutral-900">Informasi aplikasi</h3>
                 <div className="space-y-3 text-sm">
-                  <div className="flex justify-between gap-4"><span className="text-gray-500">Nama aplikasi</span><span className="font-medium text-gray-900">SparepartKu</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-gray-500">Versi</span><span className="font-medium text-gray-900">1.0</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-gray-500">Frontend</span><span className="font-medium text-gray-900">Next.js</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-gray-500">Backend</span><span className="font-medium text-gray-900">FastAPI</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-gray-500">Database</span><span className="font-medium text-gray-900">SQLite</span></div>
+                  <div className="flex justify-between gap-4"><span className="text-neutral-500">Nama aplikasi</span><span className="font-medium text-neutral-900">SparepartKu</span></div>
+                  <div className="flex justify-between gap-4"><span className="text-neutral-500">Versi</span><span className="font-medium text-neutral-900">1.0</span></div>
+                  <div className="flex justify-between gap-4"><span className="text-neutral-500">Frontend</span><span className="font-medium text-neutral-900">Next.js</span></div>
+                  <div className="flex justify-between gap-4"><span className="text-neutral-500">Backend</span><span className="font-medium text-neutral-900">FastAPI</span></div>
+                  <div className="flex justify-between gap-4"><span className="text-neutral-500">Database</span><span className="font-medium text-neutral-900">SQLite</span></div>
                 </div>
               </div>
-              <div className="border border-gray-200 rounded-xl p-5">
-                <h3 className="font-semibold text-lg mb-4 text-gray-900">Informasi administrator</h3>
+              <div className="border border-neutral-200 rounded-xl p-5">
+                <h3 className="font-semibold text-lg mb-4 text-neutral-900">Informasi administrator</h3>
                 <div className="space-y-3 text-sm">
-                  <div className="flex justify-between gap-4"><span className="text-gray-500">Username</span><span className="font-medium text-gray-900">{username}</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-gray-500">Status</span><span className="text-green-700 font-medium">Aktif</span></div>
-                  <div className="flex justify-between gap-4"><span className="text-gray-500">Hak akses</span><span className="font-medium text-gray-900">Administrator</span></div>
+                  <div className="flex justify-between gap-4"><span className="text-neutral-500">Username</span><span className="font-medium text-neutral-900">{username}</span></div>
+                  <div className="flex justify-between gap-4"><span className="text-neutral-500">Status</span><span className="text-green-700 font-medium">Aktif</span></div>
+                  <div className="flex justify-between gap-4"><span className="text-neutral-500">Hak akses</span><span className="font-medium text-neutral-900">Administrator</span></div>
                 </div>
               </div>
             </div>
-            <div className="border border-gray-200 rounded-xl p-5 mt-5">
-              <h3 className="font-semibold text-lg mb-3 text-gray-900">Konfigurasi API</h3>
-              <p className="text-sm text-gray-500 mb-2">Alamat API yang digunakan oleh aplikasi:</p>
-              <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 break-all text-sm font-mono text-gray-800">{API_URL}</div>
+            <div className="border border-neutral-200 rounded-xl p-5 mt-5">
+              <h3 className="font-semibold text-lg mb-3 text-neutral-900">Konfigurasi API</h3>
+              <p className="text-sm text-neutral-500 mb-2">Alamat API yang digunakan oleh aplikasi:</p>
+              <div className="bg-neutral-50 border border-neutral-200 rounded-lg p-3 break-all text-sm font-mono text-neutral-800">{API_URL}</div>
             </div>
           </section>
         )}
 
-        <footer className="border-t border-gray-200 mt-10 pt-6 pb-2 text-sm text-gray-500 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+        <footer className="border-t border-neutral-200 mt-10 pt-6 pb-2 text-sm text-neutral-500 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
           <p>© 2026 SparepartKu. Sistem manajemen inventaris sparepart.</p>
           <p>API: {API_URL}</p>
         </footer>

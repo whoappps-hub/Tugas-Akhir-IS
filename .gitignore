@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Database lokal
+API - FAST-API/sparepartku.db
+
+# Node / Next.js
+node_modules/
+.next/
+
+# Env
+.env
+.env*
